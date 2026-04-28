@@ -26,7 +26,7 @@ graph TD
  
 ---
  
-## FP64 (Double Precision)
+## 1. FP64 (Double Precision)
  
 64-bit IEEE 754 floating point. Standard precision for scientific computing and numerical
 methods. Not used in LLM training or inference, the memory cost is prohibitive and the extra
@@ -35,7 +35,7 @@ kernels where numerical stability is critical, but this is rare.
  
 ---
  
-## FP32 (Single Precision)
+## 2. FP32 (Single Precision)
  
 32-bit IEEE 754 floating point: 1 sign bit, 8 exponent bits, 23 mantissa bits. The historical
 default for deep learning and still the standard for **master weights** in mixed-precision
@@ -53,7 +53,7 @@ but for anything at scale it has been largely displaced by BF16 compute with FP3
  
 ---
  
-## TF32 (TensorFloat-32)
+## 3. TF32 (TensorFloat-32)
  
 An NVIDIA-proprietary format introduced with the Ampere architecture (A100). Not a true
 storage format, it exists only inside Tensor Core compute units. TF32 uses the same 8-bit
@@ -63,15 +63,17 @@ FP16's mantissa width).
 | Property | Value |
 |---|---|
 | Format | `[S:1][E:8][M:10]` (19 bits total, stored/transferred as FP32) |
+| Range | ~±3.4 × 10³⁸ (same as FP32) |
+| Precision | ~3 decimal digits (same as FP16) |
  
 The practical effect: on A100+, PyTorch matrix multiplications silently use TF32 by default
 (`torch.backends.cuda.matmul.allow_tf32 = True`), giving roughly 8× the throughput of FP32
-Tensor Core math with negligible accuracy loss for most training workloads. Users often
+CUDA Core math with negligible accuracy loss for most training workloads. Users often
 don't realize they're using it.
  
 ---
  
-## FP16 (Half Precision)
+## 4. FP16 (Half Precision)
  
 16-bit IEEE 754 floating point: 1 sign bit, 5 exponent bits, 10 mantissa bits.
  
@@ -93,7 +95,7 @@ non-NVIDIA accelerators.
  
 ---
  
-## BF16 (BFloat16)
+## 5. BF16 (BFloat16)
  
 16-bit floating point developed by Google Brain. Shares the same **8-bit exponent as FP32**
 but uses only 7 mantissa bits. This design choice is deliberate: BF16 can represent the same
@@ -132,7 +134,7 @@ dwarfs rounding noise. The stability benefit of the wide exponent is decisive.
  
 ---
  
-## FP8 e4m3 (OCP)
+## 6. FP8 e4m3 (OCP)
  
 8-bit floating point with 4 exponent bits and 3 mantissa bits, as defined in the OCP FP8
 specification (co-authored by NVIDIA, Arm, and Intel). Prioritizes **precision over range**
@@ -142,7 +144,7 @@ and is the standard format for **weights and activations** in the forward pass.
 |---|---|
 | Format | `[S:1][E:4][M:3]` |
 | Max value | 448 |
-| NaN encoding | `S.1111.111` only — infinities sacrificed for one extra representable value |
+| NaN encoding | `S.1111.111` only — no infinities; all other max-exponent encodings are finite |
 | Zeros | +0 and −0 both represented |
  
 FP8 e4m3 delivers roughly **2× the throughput** of BF16 on H100 Tensor Cores. The narrow
@@ -161,7 +163,7 @@ Blackwell and CDNA4 moves this scaling into hardware.
  
 ---
  
-## FP8 e5m2 / BF8 (OCP)
+## 7. FP8 e5m2 / BF8 (OCP)
  
 8-bit floating point with 5 exponent bits and 2 mantissa bits. Prioritizes **range over
 precision** and is used for **gradients** in the backward pass, where the wider dynamic range
@@ -175,7 +177,7 @@ better accommodates gradient tensors with varied magnitudes.
 | Special values | Infinities and NaN supported (IEEE-compatible) |
  
 **BF8** is an alternate name for this E5M2 encoding, by analogy with the BF16 naming
-convention — just as BF16 shares its exponent width with FP32, BF8/FP8-E5M2 shares its
+convention, just as BF16 shares its exponent width with FP32, BF8/FP8-E5M2 shares its
 5-bit exponent width with FP16, giving it the same dynamic range as FP16 in only 8 bits.
 The BF8 name appears in Intel and some Arm documentation; NVIDIA uses E5M2. They are the
 same format.
@@ -198,7 +200,7 @@ graph LR
  
 ---
  
-## FP8 FNUZ Variants (E4M3FNUZ / E5M2FNUZ)
+## 8. FP8 FNUZ Variants (E4M3FNUZ / E5M2FNUZ)
  
 **FNUZ** stands for **Finite and NaN, Unsigned Zero**. It is an alternative FP8 encoding
 that modifies the OCP specification in two ways:
@@ -263,7 +265,7 @@ particular encoding.
  
 ---
  
-## INT8
+## 9. INT8
  
 8-bit signed integer. The workhorse format for **post-training quantization (PTQ)** of LLM
 weights and activations for inference. Offers 2× memory reduction over FP16/BF16 and higher
@@ -280,7 +282,7 @@ SmoothQuant and LLM.int8() are the principal techniques for handling this.
  
 ---
  
-## INT4
+## 10. INT4
  
 4-bit signed integer. Enables 4× memory reduction over FP16, making it the key format for
 running large models on consumer hardware. INT4 quantization is almost always **weight-only**
@@ -291,7 +293,7 @@ Major quantization methods targeting INT4: GPTQ, AWQ, AQLM.
  
 ---
  
-## NF4 (NormalFloat4)
+## 11. NF4 (NormalFloat4)
  
 A 4-bit data type introduced in QLoRA (Dettmers et al., 2023). Unlike uniform INT4, NF4
 uses **quantile quantization**, its 16 discrete values are spaced to match the quantiles
@@ -303,7 +305,7 @@ NF4 is implemented in bitsandbytes and is the default weight format for QLoRA fi
  
 ---
  
-## Microscaling (MX) Formats — Overview
+## 12. Microscaling (MX) Formats — Overview
  
 The **Microscaling (MX)** format family is an open standard developed jointly by AMD, Arm,
 Intel, Meta, Microsoft, NVIDIA, and Qualcomm and published through the Open Compute Project
@@ -362,7 +364,7 @@ graph LR
  
 ---
  
-## MXFP8
+## 13. MXFP8
  
 The 8-bit member of the MX family. MXFP8 defines two element variants, **E4M3** and
 **E5M2**, using the OCP FP8 encodings combined with the MX block scaling mechanism
@@ -402,7 +404,7 @@ graph LR
  
 ---
  
-## MXFP6
+## 14. MXFP6
  
 The 6-bit member of the MX family. MXFP6 is a novel precision point with no scalar
 predecessor, it exists only within the MX framework. Two element variants are defined:
@@ -433,7 +435,7 @@ improvement over FP16 with on-the-fly decompression running in parallel with wei
  
 ---
  
-## MXFP4
+## 15. MXFP4
  
 The 4-bit member of the MX family. MXFP4 uses a single element format: **E2M1** (1 sign
 bit, 2 exponent bits, 1 mantissa bit), giving only 16 distinct representable values. The
@@ -470,7 +472,7 @@ graph TD
  
 ---
  
-## NVFP4
+## 16. NVFP4
  
 NVIDIA's proprietary 4-bit floating point format, introduced with the Blackwell GPU
 architecture. Like MXFP4, NVFP4 uses the **E2M1 element encoding** but improves on MXFP4
@@ -533,7 +535,7 @@ end-to-end **FP4 pre-training** of a 12B parameter model over 10 trillion tokens
  
 ---
  
-## Block Floating Point
+## 17. Block Floating Point
  
 A number representation where a **group of values shares a single exponent**, with each
 value storing only a mantissa. Reduces memory and compute cost versus full floating point
@@ -548,7 +550,7 @@ spec represents the industry convergence point.
  
 ---
  
-## Loss Scaling
+## 18. Loss Scaling
  
 A technique required for stable FP16 mixed-precision training. Gradients in FP16 frequently
 **underflow to zero**, their true magnitudes fall below the smallest representable FP16
@@ -563,7 +565,7 @@ primary reasons the field migrated from FP16 to BF16 as the default.
  
 ---
  
-## Stochastic Rounding
+## 19. Stochastic Rounding
  
 A rounding mode where a value is rounded up or down **probabilistically**, with probability
 proportional to proximity to each neighbor. A value 70% of the way between two representable
@@ -578,7 +580,7 @@ scale factors as a separate technique, this is not stochastic rounding.
  
 ---
  
-## Subnormal Numbers
+## 20. Subnormal Numbers
  
 Floating point values smaller than the minimum normalized value, represented with a fixed
 exponent and reduced mantissa precision. Subnormals extend the representable range near zero
@@ -589,7 +591,7 @@ performance penalty.
  
 ---
  
-## Overflow / Underflow
+## 21. Overflow / Underflow
  
 **Overflow:** a value exceeds the maximum representable value for a format, producing `inf`
 or saturating to max (format-dependent). Common in FP16 training with large activations or
@@ -604,7 +606,7 @@ tensors with outlier values, which is why per-tensor or per-channel scaling is m
  
 ---
  
-## INT2
+## 22. INT2
  
 2-bit integer quantization. Extreme compression (16× vs FP32) with significant quality
 degradation for most models. An active research area but not yet practical for general
