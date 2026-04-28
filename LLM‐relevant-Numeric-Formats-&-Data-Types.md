@@ -24,16 +24,12 @@ graph TD
     end
 ```
  
----
- 
 ## 1. FP64 (Double Precision)
  
 64-bit IEEE 754 floating point. Standard precision for scientific computing and numerical
 methods. Not used in LLM training or inference, the memory cost is prohibitive and the extra
 precision is unnecessary. Occasionally appears in loss scaling bookkeeping or custom CUDA
 kernels where numerical stability is critical, but this is rare.
- 
----
  
 ## 2. FP32 (Single Precision)
  
@@ -50,8 +46,6 @@ update fidelity, even when forward and backward passes run in lower precision.
  
 Pure FP32 training is still used for small models or when numerical stability is paramount,
 but for anything at scale it has been largely displaced by BF16 compute with FP32 master weights.
- 
----
  
 ## 3. TF32 (TensorFloat-32)
  
@@ -70,8 +64,6 @@ The practical effect: on A100+, PyTorch matrix multiplications silently use TF32
 (`torch.backends.cuda.matmul.allow_tf32 = True`), giving roughly 8× the throughput of FP32
 CUDA Core math with negligible accuracy loss for most training workloads. Users often
 don't realize they're using it.
- 
----
  
 ## 4. FP16 (Half Precision)
  
@@ -92,8 +84,6 @@ representable range.
 FP16 remains common for **inference** on older hardware (pre-Ampere NVIDIA, many consumer
 GPUs) where BF16 support is absent, and is still the default half-precision format on some
 non-NVIDIA accelerators.
- 
----
  
 ## 5. BF16 (BFloat16)
  
@@ -132,8 +122,6 @@ The tradeoff versus FP16: BF16 has lower mantissa precision (more rounding error
 operation) but this rarely matters in practice, gradient noise in SGD-like optimizers
 dwarfs rounding noise. The stability benefit of the wide exponent is decisive.
  
----
- 
 ## 6. FP8 e4m3 (OCP)
  
 8-bit floating point with 4 exponent bits and 3 mantissa bits, as defined in the OCP FP8
@@ -160,8 +148,6 @@ Blackwell and CDNA4 moves this scaling into hardware.
 | NVIDIA Blackwell (B100/B200/GB200+) | Native OCP e4m3 and MXFP8 |
 | AMD MI300X / MI325X (CDNA3) | Not natively supported — uses FNUZ variant instead |
 | AMD MI350X / MI355X (CDNA4) | Native OCP e4m3 supported alongside FNUZ |
- 
----
  
 ## 7. FP8 e5m2 / BF8 (OCP)
  
@@ -197,8 +183,6 @@ graph LR
 | NVIDIA Blackwell | Native OCP e5m2 and MXFP8 E5M2 |
 | AMD MI300X / MI325X (CDNA3) | Uses E5M2FNUZ natively instead of OCP e5m2 |
 | AMD MI350X / MI355X (CDNA4) | Native OCP e5m2 supported alongside FNUZ |
- 
----
  
 ## 8. FP8 FNUZ Variants (E4M3FNUZ / E5M2FNUZ)
  
@@ -263,8 +247,6 @@ particular encoding.
 | AMD MI350X / MI355X (CDNA4) | Both FNUZ and OCP FP8 natively supported |
 | NVIDIA H100 / H200 / Blackwell | OCP only — FNUZ not supported in hardware |
  
----
- 
 ## 9. INT8
  
 8-bit signed integer. The workhorse format for **post-training quantization (PTQ)** of LLM
@@ -280,8 +262,6 @@ The main challenge is **outlier activations**, certain dimensions of transformer
 states develop very large magnitudes during training, which destroy quantization precision.
 SmoothQuant and LLM.int8() are the principal techniques for handling this.
  
----
- 
 ## 10. INT4
  
 4-bit signed integer. Enables 4× memory reduction over FP16, making it the key format for
@@ -290,8 +270,6 @@ running large models on consumer hardware. INT4 quantization is almost always **
 lossy; group quantization (separate scale per 128 weights) is standard practice.
  
 Major quantization methods targeting INT4: GPTQ, AWQ, AQLM.
- 
----
  
 ## 11. NF4 (NormalFloat4)
  
@@ -302,8 +280,6 @@ pretrained neural network weights. This gives lower quantization error than INT4
 specific case of normally-distributed weights.
  
 NF4 is implemented in bitsandbytes and is the default weight format for QLoRA fine-tuning.
- 
----
  
 ## 12. Microscaling (MX) Formats — Overview
  
@@ -362,8 +338,6 @@ graph LR
 | AMD MI300X / MI325X (CDNA3) | No native MX format support (FP8 only, FNUZ variant) |
 | Qualcomm, Intel | Roadmap commitments as MX Alliance members |
  
----
- 
 ## 13. MXFP8
  
 The 8-bit member of the MX family. MXFP8 defines two element variants, **E4M3** and
@@ -402,8 +376,6 @@ graph LR
 | AMD MI350X / MI355X (CDNA4) | Native MXFP8 with block exponent scaling; supports OCP and FNUZ element encodings |
 | AMD MI300X / MI325X (CDNA3) | Scalar FP8 FNUZ only — no MX block scaling hardware |
  
----
- 
 ## 14. MXFP6
  
 The 6-bit member of the MX family. MXFP6 is a novel precision point with no scalar
@@ -432,8 +404,6 @@ improvement over FP16 with on-the-fly decompression running in parallel with wei
 | AMD MI350X / MI355X (CDNA4) | Native MXFP6; FP6 runs at the same Matrix Core throughput rate as FP4, making it a particularly attractive accuracy-efficiency tradeoff on this hardware |
 | AMD MI300X / MI325X (CDNA3) | No native FP6 support |
 | Qualcomm Cloud AI 100 | Software emulation only |
- 
----
  
 ## 15. MXFP4
  
@@ -469,8 +439,6 @@ graph TD
 | NVIDIA Blackwell | Native MXFP4 |
 | AMD MI350X / MI355X (CDNA4) | Native MXFP4; CDNA4 MFMA instruction supports independently selecting FP8, FP6, or FP4 element types for A and B input matrices |
 | AMD MI300X / MI325X (CDNA3) | No native FP4 support |
- 
----
  
 ## 16. NVFP4
  
@@ -533,8 +501,6 @@ end-to-end **FP4 pre-training** of a 12B parameter model over 10 trillion tokens
 | Standard | OCP open spec | NVIDIA proprietary |
 | Hardware | Blackwell + CDNA4 + roadmap | Blackwell only |
  
----
- 
 ## 17. Block Floating Point
  
 A number representation where a **group of values shares a single exponent**, with each
@@ -547,8 +513,6 @@ The MX format family (block size 32, E8M0 scale) and NVFP4 (block size 16, FP8 E
 are the most prominent modern applications in LLM compute. Earlier block-float research
 (MSFP from Microsoft, SMX) explored different block sizes and scale encodings; the OCP MX
 spec represents the industry convergence point.
- 
----
  
 ## 18. Loss Scaling
  
@@ -563,8 +527,6 @@ when no overflow is detected and decreases it after an overflow, requiring no ma
 Loss scaling is unnecessary with BF16 due to its wider exponent range, and is one of the
 primary reasons the field migrated from FP16 to BF16 as the default.
  
----
- 
 ## 19. Stochastic Rounding
  
 A rounding mode where a value is rounded up or down **probabilistically**, with probability
@@ -578,8 +540,6 @@ Blackwell Tensor Cores support stochastic rounding natively. On older hardware i
 emulated in software. Note: the MXFP8 pre-training literature uses round-to-infinity for
 scale factors as a separate technique, this is not stochastic rounding.
  
----
- 
 ## 20. Subnormal Numbers
  
 Floating point values smaller than the minimum normalized value, represented with a fixed
@@ -588,8 +548,6 @@ but are handled in **software on most GPUs**, making operations on them dramatic
 (10–100×). In LLM training, encountering subnormals usually signals a numerical problem.
 Most frameworks and CUDA kernels flush subnormals to zero (`--ftz=true`) to avoid the
 performance penalty.
- 
----
  
 ## 21. Overflow / Underflow
  
@@ -603,8 +561,6 @@ flushing to zero. Common with small gradients in FP16.
 Both are primary motivations for preferring BF16 over FP16 in modern training pipelines.
 FP8 e4m3, with its maximum value of 448, is particularly vulnerable to overflow when handling
 tensors with outlier values, which is why per-tensor or per-channel scaling is mandatory.
- 
----
  
 ## 22. INT2
  
