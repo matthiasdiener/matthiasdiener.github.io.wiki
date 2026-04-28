@@ -569,3 +569,9 @@ degradation for most models. An active research area but not yet practical for g
 production use. Primarily explored for very large models where even INT4 memory costs are
 prohibitive. Some work combines INT2 weights with higher-precision activations to limit
 accuracy loss.
+
+# References
+
+https://arxiv.org/html/2509.25149v1
+
+https://verda.com/blog/nvfp4-nvidia-blackwell-intro
