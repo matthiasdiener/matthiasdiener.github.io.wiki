@@ -1,5 +1,3 @@
-# Numeric Formats & Data Types
- 
 ```mermaid
 graph TD
     subgraph Training["Training (typical BF16/FP8 mixed precision)"]
