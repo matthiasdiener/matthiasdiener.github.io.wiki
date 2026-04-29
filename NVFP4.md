@@ -220,9 +220,9 @@ approximately Gaussian distribution, making them easier to represent in FP4.
 - Single random sign vector shared across all layers
 
 
-## RHT Worked Example (d=4)
+## RHT Example (d=4)
 
-The 4x4 normalized Hadamard matrix:
+4x4 normalized Hadamard matrix:
 
 ```
 H4 = 1/2 * | +1  +1  +1  +1 |
