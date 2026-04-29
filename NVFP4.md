@@ -138,7 +138,7 @@ This remaps all values into the representable range of FP4 $\times$ FP8.
 
 $${amax}_b = \max_{i \in b}(|x_i|)$$
 $$s_{dec,b} = \frac{{amax}_b}{6}$$
-$$s_{dec,b,e4m3} = {round\_{to\_e4m3}}(s_{dec,b} \cdot s_{enc})$$
+$$s_{dec,b,e4m3} = \text{round-to-e4m3}(s_{dec,b} \cdot s_{enc})$$
 $$s_{enc,b} = \frac{1}{{float32}(s_{dec,b,e4m3}) \cdot s_{dec}}$$
 
 **Step 4: Quantize elements**
@@ -151,10 +151,10 @@ Round to nearest E2M1 value.
   - Packed FP4 elements (2 per byte)
   - E4M3 block scale factors (1 per 16 elements)
   - FP32 global decode scale (1 per tensor)
-
+<!-- 
 Note: the global amax induces an extra pass through device memory -- once to
 compute amax, once to scale and quantize. Delayed scaling (using previous
-iteration's amax) avoids this overhead.
+iteration's amax) avoids this overhead. -->
 
 
 ## Training Methodology Overview
