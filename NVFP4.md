@@ -79,7 +79,7 @@ NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 rang
 
 **Level 1: Global (per-tensor) FP32 scale**
 - Computed from the tensor's absolute maximum: $s\_{enc} = \frac{6 \times {fp8}\_{max}}{{amax}\_x}$
-  - $6$ = max representable in E2M1 (fp4_max)
+  - $6$ = max representable in E2M1 ($fp4\_max$)
   - ${fp8\_{max}}$ = max representable in E4M3 (448 for OCP, 240 for FNUZ)
 - Remaps the entire tensor so that block scale factors fit in E4M3 range
 - Stored as FP32; applied after GEMM to decode back to original range
