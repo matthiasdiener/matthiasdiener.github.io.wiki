@@ -436,7 +436,8 @@ precision switching points and their effect on the final loss] -->
 
 ## E4M3 on AMD: The FNUZ Issue
 
-NVFP4 block scales are stored in E4M3 format. But AMD and NVIDIA implement
+My least favorite feature of AMD GPUs: different E4M3 variant (FNUZ) than NVIDIA's, which directly impacts NVFP4 scaling math.
+<!-- NVFP4 block scales are stored in E4M3 format. But AMD and NVIDIA implement
 different variants of E4M3, and this directly affects the NVFP4 scaling math.
 
 **Two E4M3 variants:**
@@ -452,7 +453,7 @@ different variants of E4M3, and this directly affects the NVFP4 scaling math.
 | Encoding of 0x80      | -0.0                   | NaN                      |
 
 FNUZ = "Finite, No Unsigned Zero" -- every bit pattern except 0x80 is a
-finite number, giving one extra usable value but changing the entire range.
+finite number, giving one extra usable value but changing the entire range. -->
 
 **Impact on NVFP4 global scale formula:**
 
@@ -473,7 +474,7 @@ The paper defines: $s_{enc} = \frac{6 \times 448}{{amax}_x}$
 - Transformer Engine already handles this via fp8_max detection, but it is a
   subtle source of numerical differences between NVIDIA and AMD NVFP4 results
 
-**gfx950 uses FNUZ; gfx1250 uses OCP E4M3 (same as NVIDIA).**
+**gfx942 uses FNUZ E4M3; gfx950+ uses OCP E4M3 (same as NVIDIA).**
 
 
 ## NVFP4 GEMM on ROCm: Approach
