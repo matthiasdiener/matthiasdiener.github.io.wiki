@@ -322,15 +322,21 @@ For a value $v$ between two representable FP4 values $v_{lo}$ and $v_{hi}$:
 - Round up to $v_{hi}$ with probability $\frac{v - v_{lo}}{v_{hi} - v_{lo}}$
 - Expected value $E[{round}(v)] = v$ (unbiased)
 
-**Where to apply:**
-- Gradients: stochastic rounding is ESSENTIAL (12B model diverges without it)
-- Weights and activations: use round-to-nearest-even (RNE)
-  - SR on activations/weights CAUSES DIVERGENCE -- more quantization error
-    than RNE, and the additional noise is detrimental in the forward pass
-- Must apply to gradients in both Dgrad and Wgrad for proper convergence
+**Example:** Quantizing $v = 1.2$ to FP4 (nearest values: $v_{lo} = 1.0$, $v_{hi} = 1.5$):
 
-Blackwell GPUs have native hardware support for stochastic rounding in FP4
-conversion instructions.
+|                    | RNE (deterministic)       | Stochastic rounding            |
+|--------------------|---------------------------|--------------------------------|
+| Result             | Always 1.0                | 1.0 (60%) or 1.5 (40%)        |
+| Expected value     | 1.0 (bias = -0.2)        | $0.6 \times 1.0 + 0.4 \times 1.5 = 1.2$ (unbiased) |
+
+Over many gradient updates, RNE systematically underestimates this value by 0.2
+every iteration. SR rounds down 60% of the time and up 40%, so the average
+matches the true value. Across millions of parameters and thousands of steps,
+this bias elimination prevents drift in the weight updates.
+
+Applied to gradients; stochastic rounding is essential (both Dgrad/Wgrad)
+Not supported on MI300 hardware, emulated via software (only functional difference to MI350)
+
 
 
 ## Training Results: 12B Model on 10T Tokens
@@ -614,40 +620,6 @@ for quantized training.
 - Which tensors get stochastic rounding (gradients only)
 - 2D vs 1D scaling per tensor type (2D for weights, 1D for activations/gradients)
 
-<!-- 
-## Ablation Summary
-
-The paper's ablation studies (Fig. 4, Appendix E) confirm that each technique
-is essential for the 12B model at 10T tokens. Results from removing one
-component at a time, starting from the full methodology at 3.43T tokens:
-
-**Removing stochastic rounding (SR):**
-- Gradient bias accumulates, causing significant divergence
-- SR on gradients is the most critical single technique
-- SR on activations/weights is harmful (increases quantization error)
-
-**Removing Random Hadamard Transforms (RHT):**
-- Loss worsens, especially at scale (12B >> 1.2B)
-- Outliers in Wgrad inputs degrade weight gradient quality
-- $d=16$ matrix sufficient; $d=4$ too small at 12B scale
-
-**Removing 2D weight scaling:**
-- Inconsistent weight quantization between fwd/bwd passes
-- Chain rule violation causes backpropagation errors
-- Weights more sensitive than activations to this inconsistency
-
-**Reducing BF16 blocks:**
-- Training diverges when all layers are FP4
-- Last layers most sensitive (largest Wgrad quantization errors)
-- 4 blocks sufficient for stability; 8 used conservatively
-
-**Scale dependence:** Smaller models (1.2B on 1T tokens) are more forgiving --
-some techniques show no measurable impact at small scale but become essential
-at 12B / 10T tokens.
-
-[IMAGE: Reproduce paper Fig. 8 -- combining techniques incrementally on 1.2B,
-and Fig. 9 -- layer sensitivity analysis] -->
-
 
 ## Key Takeaways
 
@@ -677,19 +649,6 @@ and Fig. 9 -- layer sensitivity analysis] -->
 - RHT, stochastic rounding, delayed scaling all functional
 - All relevant PRs have been merged
 - Integration with Megatron-LM training recipes (PRs still in draft, waiting for 0.16.0 IFU)
-
-<!-- **Performance considerations:**
-- Native Blackwell path: FP4 Tensor Cores, no dequant overhead
-- ROCm emulated path: dequant + BF16 GEMM, no FP4 speedup on compute
-- Memory savings from FP4 storage still apply on ROCm
-- Alternative: MXFP4 native on gfx950 (faster HW path, worse numerics)
-
-**Future directions (from the paper):**
-- Quantize ALL linear layers (currently 15% kept in BF16)
-- Extend FP4 to attention components and communication paths
-- Evaluate on mixture-of-experts architectures
-- Scale to larger models and longer token horizons
-- Post-training FP4 applications (inference, fine-tuning) -->
 
 **ROCm-specific future work:**
 - hipBLASLt integration, as soon as it supports NVFP4 GEMMs
