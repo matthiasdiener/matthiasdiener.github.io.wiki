@@ -166,7 +166,7 @@ convergence:
 2. **Random Hadamard Transforms (RHT)**: Apply 16x16 orthogonal rotations
    to Wgrad inputs to smooth outliers before quantization
 
-3. **Stochastic rounding**: Use probabilistic rounding for gradients to
+3. **Stochastic rounding (SR)**: Use probabilistic rounding for gradients to
    eliminate quantization bias; use round-to-nearest-even for weights
    and activations
 
@@ -214,14 +214,41 @@ approximately Gaussian distribution, making them easier to represent in FP4.
 - Tiled approach: each $d \times d$ tile of the tensor is multiplied by $H$
 - Cost: $mkd$ multiply-adds + $d^2$ reads for $H$ (small when $d \ll m, k$)
 
-**Design choices for 12B model:**
+**Design choices:**
 - Applied to Wgrad inputs only (Fprop/Dgrad: no measurable benefit or harmful)
 - Matrix size $d=16$ ($d=4$ too small at scale; $d=128$ only marginal gain)
 - Single random sign vector shared across all layers throughout training
 - Not applied to weights (would break 2D scaling consistency)
 
-[IMAGE: Reproduce paper Fig. 11 -- impact of RHT on different GEMMs, and
-Fig. 12 -- effect of varying Hadamard matrix size]
+```mermaid
+flowchart LR
+    subgraph Wgrad GEMM
+        direction LR
+        dy["dy (gradients)\nm x k"] --> RHT_A["RHT\ndy' = dy * S * H"]
+        x["x (activations)\nk x n"] --> RHT_B["RHT\nx' = H^T * S^T * x"]
+        RHT_A --> Q_A["Quantize\nto NVFP4"]
+        RHT_B --> Q_B["Quantize\nto NVFP4"]
+        Q_A --> GEMM["GEMM\ndW = dy' * x'"]
+        Q_B --> GEMM
+    end
+
+    subgraph "RHT cancellation (exact in infinite precision)"
+        direction TB
+        cancel["dW = dy * (S*H) * (H^T*S^T) * x\n= dy * I * x\n= dy * x^T"]
+    end
+
+    style RHT_A fill:#4a9,color:#fff
+    style RHT_B fill:#4a9,color:#fff
+    style Q_A fill:#e94,color:#fff
+    style Q_B fill:#e94,color:#fff
+    style GEMM fill:#49e,color:#fff
+```
+
+The RHT transforms both Wgrad inputs so that outliers are spread across
+elements before FP4 quantization. Orthogonality of $H$ ensures the transforms
+cancel in the dot product, preserving the correct result $dW = \partial y \cdot x^T$
+(up to quantization error).
+
 
 <!-- 
 ## 2D Block Scaling for Weights
