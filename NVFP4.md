@@ -557,7 +557,7 @@ The total workspace size is the max of hipBLASLt's internal need and our
 dequant buffer requirements.
 
 
-## RHT Implementation on ROCm
+<!-- ## RHT Implementation on ROCm
 
 Random Hadamard Transforms are applied to Wgrad inputs before NVFP4 quantization,
 consistent with the paper's methodology.
@@ -583,7 +583,7 @@ consistent with the paper's methodology.
 **Applied to Wgrad only:**
 - Wgrad inputs (activations and output gradients) are transformed
 - Fprop and Dgrad inputs are NOT transformed (no benefit or harmful per ablations)
-- Weights are NOT transformed (would break 2D scaling consistency)
+- Weights are NOT transformed (would break 2D scaling consistency) -->
 
 
 ## Recipe and Scaling Mode
@@ -614,7 +614,7 @@ for quantized training.
 - Which tensors get stochastic rounding (gradients only)
 - 2D vs 1D scaling per tensor type (2D for weights, 1D for activations/gradients)
 
-
+<!-- 
 ## Ablation Summary
 
 The paper's ablation studies (Fig. 4, Appendix E) confirm that each technique
@@ -646,7 +646,7 @@ some techniques show no measurable impact at small scale but become essential
 at 12B / 10T tokens.
 
 [IMAGE: Reproduce paper Fig. 8 -- combining techniques incrementally on 1.2B,
-and Fig. 9 -- layer sensitivity analysis]
+and Fig. 9 -- layer sensitivity analysis] -->
 
 
 ## Key Takeaways
@@ -656,33 +656,29 @@ and Fig. 9 -- layer sensitivity analysis]
      at this scale
    - Loss and downstream accuracy match FP8 baseline
 
-2. **Four essential techniques work together**
+2. **Essential techniques work together**
    - Mixed precision, RHT, 2D scaling, stochastic rounding
-   - Each is necessary; none is sufficient alone at large scale
 
 3. **NVFP4 outperforms MXFP4**
    - 36% fewer tokens needed to reach the same loss
    - Smaller blocks + precise scales = better quantization fidelity
 
-4. **Remaining gap can be closed**
-   - Switch to BF16 during LR decay phase
-   - Only ~6% of compute in higher precision
-
 5. **ROCm implementation uses software emulation**
    - Dequant FP4 -> BF16, then BF16 GEMM via hipBLASLt
    - No native HW support, but preserves NVFP4's numerical advantages
-   - LUT-based dequant kernel + alpha device vector for amax correction
+   - LUT-based dequant kernel + alpha device vector for amax
 
 
 ## Current Status and Future Work
 
 **Current ROCm status:**
-- NVFP4 quantization, dequantization, and GEMM path implemented in
+- NVFP4 quantization, dequantization, recipe, and GEMM path implemented in
   Transformer Engine
-- RHT, stochastic rounding, 2D scaling, delayed scaling all functional
-- Integration with Megatron-LM training recipes
+- RHT, stochastic rounding, delayed scaling all functional
+- All relevant PRs have been merged
+- Integration with Megatron-LM training recipes (PRs still in draft, waiting for 0.16.0 IFU)
 
-**Performance considerations:**
+<!-- **Performance considerations:**
 - Native Blackwell path: FP4 Tensor Cores, no dequant overhead
 - ROCm emulated path: dequant + BF16 GEMM, no FP4 speedup on compute
 - Memory savings from FP4 storage still apply on ROCm
@@ -693,9 +689,8 @@ and Fig. 9 -- layer sensitivity analysis]
 - Extend FP4 to attention components and communication paths
 - Evaluate on mixture-of-experts architectures
 - Scale to larger models and longer token horizons
-- Post-training FP4 applications (inference, fine-tuning)
+- Post-training FP4 applications (inference, fine-tuning) -->
 
 **ROCm-specific future work:**
-- Potential MXFP4 native path on gfx950 as a complementary option
-- Fused dequant + GEMM kernels for reduced overhead
-- Performance benchmarking vs FP8 and BF16 baselines
+- hipBLASLt integration, as soon as it supports NVFP4 GEMMs
+- Performance optimizations for the dequant kernel
