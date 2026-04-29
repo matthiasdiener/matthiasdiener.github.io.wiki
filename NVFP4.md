@@ -18,7 +18,6 @@ representing a massive investment of time, energy, and hardware.
 but transitioning to 4-bit floating point (FP4) could unlock further gains:
 
 - 2-3x higher math throughput compared to FP8 on Blackwell Tensor Cores
-  (4x on GB200, 6x on GB300 vs FP8's 2x baseline)
 - Approximately 50% memory reduction for operands compared to FP8
 - Potential for significant end-to-end training speedups when GEMMs dominate
 
@@ -81,15 +80,15 @@ and larger formats are too big for this approach.
 NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 range:
 
 **Level 1: Global (per-tensor) FP32 scale**
-- Computed from the tensor's absolute maximum: s_enc = (6 * 448) / amax_x
-  - 6 = max representable in E2M1
-  - 448 = max representable in E4M3
+- Computed from the tensor's absolute maximum: $s_{enc} = \frac{6 \times 448}{\text{amax}_x}$
+  - $6$ = max representable in E2M1
+  - $448$ = max representable in E4M3
 - Remaps the entire tensor so that block scale factors fit in E4M3 range
 - Stored as FP32; applied after GEMM to decode back to original range
 
 **Level 2: Local (per-block) E4M3 scale**
 - One E4M3 scale factor per block of 16 contiguous elements
-- s_dec,b = amax_b / 6 (maps block's largest value to FP4 max)
+- $s_{dec,b} = \frac{\text{amax}_b}{6}$ (maps block's largest value to FP4 max)
 - Quantized to E4M3 after multiplying by global encode scale
 - Read by Tensor Cores to descale partial dot-products
 
@@ -105,12 +104,12 @@ at near-FP8 precision, while the remaining values are stored in FP4.
 **MXFP4 scale factors (UE8M0) are powers of two only:**
 - The block amax often falls between two powers of two
 - Scale is rounded up to prevent saturation, but this wastes FP4 samples
-- Example: block amax = 3+delta
-  - Ideal scale = (3+delta)/6 ~ 0.5+delta/6
-  - Rounds up to UE8M0 = 1.0
-  - After scaling, amax becomes 3+delta, quantizes to FP4 value 3
-  - FP4 values +/-4 and +/-6 are never used in this block
-  - Dynamic range reduced from 3.58 binades to 2.58 binades (loses ~1 binade)
+- Example: block $\text{amax} = 3+\delta$
+  - Ideal scale $= (3+\delta)/6 \approx 0.5+\delta/6$
+  - Rounds up to UE8M0 $= 1.0$
+  - After scaling, amax becomes $3+\delta$, quantizes to FP4 value $3$
+  - FP4 values $\pm 4$ and $\pm 6$ are never used in this block
+  - Dynamic range reduced from $\log_2(6/0.5) = 3.58$ to $\log_2(3/0.5) = 2.58$ binades (loses ~1 binade)
 
 **NVFP4 scale factors (E4M3) have fractional precision:**
 - 3 mantissa bits allow the scale to closely match the ideal value
@@ -127,20 +126,29 @@ convergence than MXFP4.
 Given a high-precision tensor x, quantization to NVFP4 proceeds as follows:
 
 **Step 1: Global amax**
-  amax_x = max_i(|x_i|) -- single pass over entire tensor
+
+$$\text{amax}_x = \max_i(|x_i|)$$
+
+Single pass over entire tensor.
 
 **Step 2: Global encode scale**
-  s_enc = (6 * 448) / amax_x
-  This remaps all values into the representable range of FP4 x FP8.
 
-**Step 3: Per-block scaling (for each block b of 16 elements)**
-  amax_b = max_{i in b}(|x_i|) -- local maximum
-  s_dec,b = amax_b / 6 -- ideal local decode scale
-  s_dec,b,e4m3 = round_to_e4m3(s_dec,b * s_enc) -- quantized to E4M3
-  s_enc,b = 1 / (float32(s_dec,b,e4m3) * s_dec) -- actual local encode scale
+$$s_{enc} = \frac{6 \times 448}{\text{amax}_x}$$
+
+This remaps all values into the representable range of FP4 $\times$ FP8.
+
+**Step 3: Per-block scaling** (for each block $b$ of 16 elements)
+
+$$\text{amax}_b = \max_{i \in b}(|x_i|)$$
+$$s_{dec,b} = \frac{\text{amax}_b}{6}$$
+$$s_{dec,b,e4m3} = \text{round\_to\_e4m3}(s_{dec,b} \cdot s_{enc})$$
+$$s_{enc,b} = \frac{1}{\text{float32}(s_{dec,b,e4m3}) \cdot s_{dec}}$$
 
 **Step 4: Quantize elements**
-  x_hat_i = quantize_fp4(x_i * s_enc,b) -- round to nearest E2M1 value
+
+$$\hat{x}_i = q_{\text{fp4}}(x_i \cdot s_{enc,b})$$
+
+Round to nearest E2M1 value.
 
 **Stored data:**
   - Packed FP4 elements (2 per byte)
@@ -178,9 +186,9 @@ difference when removing each technique from the 12B/10T training]
 ### Mixed Precision Strategy
 
 Each linear layer involves three GEMMs:
-- **Fprop**: y = W * x (forward pass)
-- **Dgrad**: dx = W^T * dy (activation gradients)
-- **Wgrad**: dW = dy * x^T (weight gradients)
+- **Fprop**: $y = Wx$ (forward pass)
+- **Dgrad**: $\partial x = W^T \partial y$ (activation gradients)
+- **Wgrad**: $\partial W = \partial y \cdot x^T$ (weight gradients)
 
 Most linear layers run all three GEMMs in FP4. However:
 
@@ -211,14 +219,14 @@ all smaller values toward zero.
 approximately Gaussian distribution, making them easier to represent in FP4.
 
 **How it works:**
-- x' = q(x * H * s), where H is a d x d Hadamard matrix, s is a random sign vector
-- Orthogonality ensures the transform cancels in the dot product: (A*H)(H^T*B) = A*B
-- Tiled approach: each d x d tile of the tensor is multiplied by H
-- Cost: m*k*d multiply-adds + d^2 reads for H (small when d << m, k)
+- $x' = q(x \cdot H \cdot s)$, where $H$ is a $d \times d$ Hadamard matrix, $s$ is a random sign vector
+- Orthogonality ensures the transform cancels in the dot product: $(AH)(H^T B) = AB$
+- Tiled approach: each $d \times d$ tile of the tensor is multiplied by $H$
+- Cost: $mkd$ multiply-adds + $d^2$ reads for $H$ (small when $d \ll m, k$)
 
 **Design choices for 12B model:**
 - Applied to Wgrad inputs only (Fprop/Dgrad: no measurable benefit or harmful)
-- Matrix size d=16 (d=4 too small at scale; d=128 only marginal gain)
+- Matrix size $d=16$ ($d=4$ too small at scale; $d=128$ only marginal gain)
 - Single random sign vector shared across all layers throughout training
 - Not applied to weights (would break 2D scaling consistency)
 
@@ -234,18 +242,18 @@ During training, scaling operates along the dot-product dimension. The backward
 pass transposes tensors, changing the dot-product dimension. This means the same
 weight tensor gets quantized differently in forward vs backward:
 
-  Forward:  y_fprop = w_fprop * x   (scaled along rows)
-  Backward: dx = w_bprop^T * dy     (scaled along columns after transpose)
+$$y_{\text{fprop}} = w_{\text{fprop}} \cdot x \quad \text{(scaled along rows)}$$
+$$\partial x = w_{\text{bprop}}^T \cdot \partial y \quad \text{(scaled along columns after transpose)}$$
 
-When w_fprop != w_bprop, the backward pass computes gradients for a different
+When $w_{\text{fprop}} \neq w_{\text{bprop}}$, the backward pass computes gradients for a different
 function than was used in the forward pass -- violating the chain rule.
 
 **The solution: 2D block scales**
 
-- Weights: 16x16 block scales (16 input channels x 16 output channels)
+- Weights: $16 \times 16$ block scales (16 input channels $\times$ 16 output channels)
   - The same 2D block scale applies regardless of transpose
   - Same quantized weight in both forward and backward passes
-- Activations/gradients: standard 1x16 blocks along dot-product dimension
+- Activations/gradients: standard $1 \times 16$ blocks along dot-product dimension
   - Less sensitive to inconsistency (ablation confirms this)
   - Finer-grained scaling improves quantization accuracy
 
@@ -265,10 +273,10 @@ Deterministic rounding (round-to-nearest-even) introduces systematic bias:
 
 **The solution: stochastic rounding**
 
-For a value v between two representable FP4 values v_lo and v_hi:
-- Round down to v_lo with probability (v_hi - v) / (v_hi - v_lo)
-- Round up to v_hi with probability (v - v_lo) / (v_hi - v_lo)
-- Expected value E[round(v)] = v (unbiased)
+For a value $v$ between two representable FP4 values $v_{lo}$ and $v_{hi}$:
+- Round down to $v_{lo}$ with probability $\frac{v_{hi} - v}{v_{hi} - v_{lo}}$
+- Round up to $v_{hi}$ with probability $\frac{v - v_{lo}}{v_{hi} - v_{lo}}$
+- Expected value $E[\text{round}(v)] = v$ (unbiased)
 
 **Where to apply:**
 - Gradients: stochastic rounding is ESSENTIAL (12B model diverges without it)
@@ -394,8 +402,8 @@ different variants of E4M3, and this directly affects the NVFP4 scaling math.
 |-----------------------|-------------------------|--------------------------|
 | Exponent bias         | 7                       | 8                        |
 | Max representable     | 448                     | 240                      |
-| Min normal            | 2^-6 = 0.015625        | 2^-7 = 0.0078125         |
-| Min subnormal         | 2^-9 = 0.001953125     | 2^-10 = 0.000976563      |
+| Min normal            | $2^{-6} = 0.015625$    | $2^{-7} = 0.0078125$     |
+| Min subnormal         | $2^{-9} = 0.001953125$ | $2^{-10} = 0.000976563$  |
 | NaN                   | Yes (0xFF, 0x7F)       | No (only 0x80 is NaN)    |
 | Negative zero         | Yes (-0.0 exists)      | No (0x80 = NaN instead)  |
 | Encoding of 0x80      | -0.0                   | NaN                      |
@@ -405,10 +413,10 @@ finite number, giving one extra usable value but changing the entire range.
 
 **Impact on NVFP4 global scale formula:**
 
-The paper defines: s_enc = (6 * 448) / amax_x
+The paper defines: $s_{enc} = \frac{6 \times 448}{\text{amax}_x}$
 
-- 448 is the max representable in OCP E4M3 (NVIDIA)
-- On AMD with E4M3FNUZ, this must become: s_enc = (6 * 240) / amax_x
+- $448$ is the max representable in OCP E4M3 (NVIDIA)
+- On AMD with E4M3FNUZ, this must become: $s_{enc} = \frac{6 \times 240}{\text{amax}_x}$
 - The fp8_max constant (448 vs 240) flows through all scale computations:
   global encode scale, block scale quantization, and decode scale inversion
 
@@ -459,17 +467,17 @@ faster FP8 GEMM? The answer depends on the scale format.
 - E8M0 scales are pure powers of 2 (no mantissa bits)
 - Multiplying FP4 E2M1 by a power-of-2 only shifts the exponent
 - FP4 has at most 1 mantissa bit -> always fits in E4M3's 3 mantissa bits
-- Example: FP4 1.5 x E8M0 scale 2^3=8 -> 12.0 -> FP8 exact
+- Example: FP4 $1.5 \times$ E8M0 scale $2^3 = 8 \to 12.0$ $\to$ FP8 exact
 
 **NVFP4 -> FP8 is LOSSY:**
 - E4M3 scales have 3 mantissa bits
-- Product fp4 x e4m3_scale produces up to 4 effective mantissa bits
-- FP8 E4M3 only has 3 mantissa bits -> rounding error is unavoidable
+- Product $\text{fp4} \times \text{e4m3\_scale}$ produces up to 4 effective mantissa bits
+- FP8 E4M3 only has 3 mantissa bits $\to$ rounding error is unavoidable
 - Examples:
-  - FP4 1.5 x E4M3 scale 200 -> 300.0 -> nearest FP8: 288 or 320 (4-7% error)
-  - FP4 3.0 x E4M3 scale 13.0 -> 39.0 -> nearest FP8: 40 (2.6% error)
+  - FP4 $1.5 \times$ E4M3 scale $200 \to 300.0$ $\to$ nearest FP8: $288$ or $320$ (4-7% error)
+  - FP4 $3.0 \times$ E4M3 scale $13.0 \to 39.0$ $\to$ nearest FP8: $40$ (2.6% error)
 - Average per-element relative rounding error: ~12.5%
-- Over K=512 dot product: absolute errors ~1.0, far above 8e-3 test tolerance
+- Over $K=512$ dot product: absolute errors $\sim 1.0$, far above $8 \times 10^{-3}$ test tolerance
 
 **E5M2 does not help either:** only 2 mantissa bits (worse than E4M3's 3).
 Larger exponent range is irrelevant since overflow was already solved by scaling.
@@ -492,12 +500,12 @@ extra memory allocations.
 1. **Alpha device vector** (instead of scalar alpha)
    - Size: M floats (or N, depending on GEMM orientation)
    - Carries the per-tensor amax decode scale for each row/column
-   - Computed as: alpha_vec[i] = s_dec_x * s_dec_y (product of both operands'
+   - Computed as: $\alpha_i = s_{dec,x} \cdot s_{dec,y}$ (product of both operands'
      global decode scales)
    - hipBLASLt supports alpha as a device vector natively
 
 2. **Dequantized BF16 buffers** for FP4 operands
-   - Size: M x K x sizeof(BF16) per operand (can be large)
+   - Size: $M \times K \times \text{sizeof(BF16)}$ per operand (can be large)
    - Holds the dequantized BF16 matrix before passing to hipBLASLt
    - Buffer reuse: same buffer can be reused across GEMMs in the same layer
 
@@ -513,12 +521,12 @@ consistent with the paper's methodology.
 
 **Implementation details:**
 
-- Hadamard matrix H is 16x16 (d=16, matching paper's recommendation)
-- Random sign vector S is precomputed once at initialization
-- Combined transform matrix: H' = S * H (diagonal sign matrix times Hadamard)
+- Hadamard matrix $H$ is $16 \times 16$ ($d=16$, matching paper's recommendation)
+- Random sign vector $S$ is precomputed once at initialization
+- Combined transform matrix: $H' = S \cdot H$ (diagonal sign matrix times Hadamard)
 
 **Optimization -- precomputed transpose sign mask:**
-- hadamard_matrix.scale stores the precomputed H' = S * H
+- hadamard_matrix.scale stores the precomputed $H' = S \cdot H$
 - Transposed version stored for the other operand
 - Avoids recomputing the sign flip at each iteration
 
@@ -544,7 +552,7 @@ for quantized training.
 - The global per-tensor amax is computed from the PREVIOUS iteration's tensor
 - Avoids an extra memory pass to compute amax before quantization
 - The amax history is maintained and updated each iteration
-- Scale factor: s_enc = (6 * 448) / amax_history
+- Scale factor: $s_{enc} = \frac{6 \times 448}{\text{amax\_history}}$
 - Matches the approach used for FP8 delayed scaling in Transformer Engine
 
 **NVFP scaling mode:**
@@ -578,7 +586,7 @@ component at a time, starting from the full methodology at 3.43T tokens:
 **Removing Random Hadamard Transforms (RHT):**
 - Loss worsens, especially at scale (12B >> 1.2B)
 - Outliers in Wgrad inputs degrade weight gradient quality
-- d=16 matrix sufficient; d=4 too small at 12B scale
+- $d=16$ matrix sufficient; $d=4$ too small at 12B scale
 
 **Removing 2D weight scaling:**
 - Inconsistent weight quantization between fwd/bwd passes
