@@ -251,19 +251,19 @@ SH = 1/2 * | +1  +1  +1  +1 |
            | -1  +1  +1  -1 |
 ```
 
-**Input with outlier:** x = (0.1, 0.2, 6.0, 0.3) -- element 6.0 is an outlier.
+**Input with outlier:** x = (0.1, 0.2, 6.0, 0.3): element 6.0 is an outlier.
 
-**Before RHT** -- FP4 quantization with block scale:
+**Before RHT**: FP4 quantization with block scale:
 - amax = 6.0, scale maps 6.0 to FP4 max (6.0)
-- 0.1 -> 0.0, 0.2 -> 0.0, 0.3 -> 0.5 -- small values crushed to zero or rounded coarsely
+- 0.1 -> 0.0, 0.2 -> 0.0, 0.3 -> 0.5: small values go to zero or rounded coarsely
 
 **After RHT:** x' = x * SH:
 
 ```
 x' = (0.1, 0.2, 6.0, 0.3) * 1/2 * | +1  +1  +1  +1 |
-                                    | -1  +1  -1  +1 |
-                                    | +1  +1  -1  -1 |
-                                    | -1  +1  +1  -1 |
+                                  | -1  +1  -1  +1 |
+                                  | +1  +1  -1  -1 |
+                                  | -1  +1  +1  -1 |
 
    = (2.90, 3.25, -2.80, -2.75)
 ```
@@ -388,7 +388,7 @@ with BF16 as the baseline.
 <img width="661" height="400" alt="image" src="https://github.com/user-attachments/assets/262b5526-e7e5-48b9-87ac-370b0f053d72" />
 
 
-## Switching to Higher Precision
+<!-- ## Switching to Higher Precision
 
 For applications where minimizing the loss gap is critical, switching from
 NVFP4 to higher precision during the final training phase can close the gap.
@@ -410,7 +410,7 @@ This means the vast majority of training (>80%) can run in NVFP4, with a
 small tail in higher precision to match FP8 quality.
 
 [IMAGE: Reproduce paper Fig. 7 -- validation loss curves showing different
-precision switching points and their effect on the final loss]
+precision switching points and their effect on the final loss] -->
 
 
 ## Why AMD HW Supports MXFP4 but Not NVFP4
