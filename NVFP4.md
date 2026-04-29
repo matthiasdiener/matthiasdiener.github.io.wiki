@@ -504,8 +504,7 @@ overhead but is memory-bound and relatively fast.
 
 ## Dequant Precision: Why Not FP8?
 
-A natural question: can we dequant NVFP4 to FP8 instead of BF16, and use a
-faster FP8 GEMM? The answer depends on the scale format.
+Obvious question: can we dequant NVFP4 to FP8 instead of BF16?
 
 **MXFP4 -> FP8 is LOSSLESS:**
 - E8M0 scales are pure powers of 2 (no mantissa bits)
@@ -515,7 +514,7 @@ faster FP8 GEMM? The answer depends on the scale format.
 
 **NVFP4 -> FP8 is LOSSY:**
 - E4M3 scales have 3 mantissa bits
-- Product ${fp4} \times {e4m3\_scale}$ produces up to 4 effective mantissa bits
+- Product ${fp4} \times {e4m3\_{scale}}$ produces up to 4 effective mantissa bits
 - FP8 E4M3 only has 3 mantissa bits $\to$ rounding error is unavoidable
 - Examples:
   - FP4 $1.5 \times$ E4M3 scale $200 \to 300.0$ $\to$ nearest FP8: $288$ or $320$ (4-7% error)
