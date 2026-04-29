@@ -1,12 +1,11 @@
 # NVFP4 on ROCm
 
 
-##
-**NVFP4 Support on ROCm**
+## NVFP4 Support on ROCm
 
 Implementing NVIDIA's 4-bit Floating Point Training in Transformer Engine for AMD GPUs
 
-Based on: "Pretraining Large Language Models with NVFP4" (arXiv:2509.25149)
+Based on: "Pretraining Large Language Models with NVFP4" https://arxiv.org/abs/2509.25149
 
 
 ## Motivation: Why FP4?
