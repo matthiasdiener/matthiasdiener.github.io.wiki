@@ -160,13 +160,13 @@ The NVFP4 paper identifies techniques that are each essential for stable
 training of the 12B model on 10T tokens. Removing any single component degrades
 convergence:
 
-1. **Mixed precision** -- Keep ~15% of numerically sensitive layers in BF16
+1. **Mixed precision**: Keep ~15% of numerically sensitive layers in BF16
    (first 2 + last 8 blocks for the 12B model)
 
-2. **Random Hadamard Transforms (RHT)** -- Apply 16x16 orthogonal rotations
+2. **Random Hadamard Transforms (RHT)**: Apply 16x16 orthogonal rotations
    to Wgrad inputs to smooth outliers before quantization
 
-3. **Stochastic rounding** -- Use probabilistic rounding for gradients to
+3. **Stochastic rounding**: Use probabilistic rounding for gradients to
    eliminate quantization bias; use round-to-nearest-even for weights
    and activations
 
