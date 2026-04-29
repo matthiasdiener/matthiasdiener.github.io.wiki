@@ -70,7 +70,7 @@ Bit layout examples:
 - 0 11 0 = +4.0
 - 0 11 1 = +6.0  (max representable)
 
-With only 16 values, lookup-table-based dequantization isstraightforward.
+With only 16 values, lookup-table-based dequantization is straightforward.
 
 
 ## NVFP4 Format: Two-Level Scaling
@@ -89,9 +89,6 @@ NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 rang
 - $s\_{dec,b} = \frac{{amax}_b}{6}$ (maps block's largest value to FP4 max)
 - Quantized to E4M3 after multiplying by global encode scale
 - Read by Tensor Cores to descale partial dot-products
-
-This two-level approach encodes at least 6.25% of values (the block amax values)
-at near-FP8 precision, while the remaining values are stored in FP4.
 
 <img width="685" height="545" alt="image" src="https://github.com/user-attachments/assets/c05c8e29-e2ad-48ae-ade5-80f7a97f8198" />
 
