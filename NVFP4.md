@@ -216,38 +216,65 @@ approximately Gaussian distribution, making them easier to represent in FP4.
 
 **Design choices:**
 - Applied to Wgrad inputs only (Fprop/Dgrad: no measurable benefit or harmful)
-- Matrix size $d=16$ ($d=4$ too small at scale; $d=128$ only marginal gain)
-- Single random sign vector shared across all layers throughout training
-- Not applied to weights (would break 2D scaling consistency)
+- Matrix size $d=16$
+- Single random sign vector shared across all layers
 
-```mermaid
-flowchart LR
-    subgraph Wgrad GEMM
-        direction LR
-        dy["dy (gradients)\nm x k"] --> RHT_A["RHT\ndy' = dy * S * H"]
-        x["x (activations)\nk x n"] --> RHT_B["RHT\nx' = H^T * S^T * x"]
-        RHT_A --> Q_A["Quantize\nto NVFP4"]
-        RHT_B --> Q_B["Quantize\nto NVFP4"]
-        Q_A --> GEMM["GEMM\ndW = dy' * x'"]
-        Q_B --> GEMM
-    end
 
-    subgraph "RHT cancellation (exact in infinite precision)"
-        direction TB
-        cancel["dW = dy * (S*H) * (H^T*S^T) * x\n= dy * I * x\n= dy * x^T"]
-    end
+## RHT Worked Example (d=4)
 
-    style RHT_A fill:#4a9,color:#fff
-    style RHT_B fill:#4a9,color:#fff
-    style Q_A fill:#e94,color:#fff
-    style Q_B fill:#e94,color:#fff
-    style GEMM fill:#49e,color:#fff
+The 4x4 normalized Hadamard matrix:
+
+```
+H4 = 1/2 * | +1  +1  +1  +1 |
+           | +1  -1  +1  -1 |
+           | +1  +1  -1  -1 |
+           | +1  -1  -1  +1 |
 ```
 
-The RHT transforms both Wgrad inputs so that outliers are spread across
-elements before FP4 quantization. Orthogonality of $H$ ensures the transforms
-cancel in the dot product, preserving the correct result $dW = \partial y \cdot x^T$
-(up to quantization error).
+Random sign vector (fixed once): s = (+1, -1, +1, -1)
+
+Diagonal sign matrix:
+
+```
+S = diag(s) = | +1   0   0   0 |
+              |  0  -1   0   0 |
+              |  0   0  +1   0 |
+              |  0   0   0  -1 |
+```
+
+Combined transform S * H4:
+
+```
+SH = 1/2 * | +1  +1  +1  +1 |
+           | -1  +1  -1  +1 |
+           | +1  +1  -1  -1 |
+           | -1  +1  +1  -1 |
+```
+
+**Input with outlier:** x = (0.1, 0.2, 6.0, 0.3) -- element 6.0 is an outlier.
+
+**Before RHT** -- FP4 quantization with block scale:
+- amax = 6.0, scale maps 6.0 to FP4 max (6.0)
+- 0.1 -> 0.0, 0.2 -> 0.0, 0.3 -> 0.5 -- small values crushed to zero or rounded coarsely
+
+**After RHT:** x' = x * SH:
+
+```
+x' = (0.1, 0.2, 6.0, 0.3) * 1/2 * | +1  +1  +1  +1 |
+                                    | -1  +1  -1  +1 |
+                                    | +1  +1  -1  -1 |
+                                    | -1  +1  +1  -1 |
+
+   = (2.90, 3.25, -2.80, -2.75)
+```
+
+The outlier (6.0) has been spread across all four elements:
+- amax = 3.25, all values are within a factor of ~1.2x of each other
+- FP4 quantization preserves relative magnitudes much better:
+  2.90 -> 3.0, 3.25 -> 3.0, -2.80 -> -3.0, -2.75 -> -3.0
+
+The orthogonality property (SH)(SH)^T = I ensures the transform cancels
+in the dot product: dW = (dy * SH)(SH * x)^T = dy * x^T.
 
 
 <!-- 
