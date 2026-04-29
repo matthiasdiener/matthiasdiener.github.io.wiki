@@ -8,6 +8,7 @@ Implementing NVIDIA's 4-bit Floating Point Training in Transformer Engine for AM
 Based on: "Pretraining Large Language Models with NVFP4" https://arxiv.org/abs/2509.25149
 
 Main PRs:
+- https://github.com/NVIDIA/TransformerEngine/pull/2177 (NVFP4 support in NVIDIA TE)
 - https://github.com/ROCm/TransformerEngine/pull/472 (NVFP4 cast/transpose)
 - https://github.com/ROCm/TransformerEngine/pull/505 (Aristotle's NVFP4 dequant)
 - https://github.com/ROCm/TransformerEngine/pull/509 (Random Hadamard Transform)
@@ -657,26 +658,3 @@ and Fig. 9 -- layer sensitivity analysis]
 - Potential MXFP4 native path on gfx950 as a complementary option
 - Fused dequant + GEMM kernels for reduced overhead
 - Performance benchmarking vs FP8 and BF16 baselines
-
-
-## References
-
-**Primary:**
-- "Pretraining Large Language Models with NVFP4" -- arXiv:2509.25149 (2025)
-- OCP Microscaling Formats (MX) Specification v1.0 (2023)
-- Transformer Engine NVFP4 support -- github.com/NVIDIA/TransformerEngine/pull/2177
-
-**Related FP4 training work:**
-- Castro et al., "Quartet: Native FP4 Training Can Be Optimal for LLMs" (2025)
-- Chmiel et al., "FP4 All the Way: Fully Quantized Training of LLMs" (2025)
-- Tseng et al., "Training LLMs with MXFP4" (2025)
-- Wang et al., "Optimizing LLM Training Using FP4 Quantization" (2025)
-
-**Foundations:**
-- Micikevicius et al., "FP8 Formats for Deep Learning" (2022)
-- Rouhani et al., "Microscaling Data Formats for Deep Learning" (2023)
-- Ashkboos et al., "HALO: Hadamard-Assisted Lower-Precision Optimization" (2025)
-
-**ROCm / AMD:**
-- hipBLASLt documentation
-- AMD Instinct MI325X / gfx950 architecture
