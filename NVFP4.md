@@ -1,7 +1,7 @@
 # NVFP4 on ROCm
 
 
-### 
+##
 **NVFP4 Support on ROCm**
 
 Implementing NVIDIA's 4-bit Floating Point Training in Transformer Engine for AMD GPUs
@@ -9,7 +9,7 @@ Implementing NVIDIA's 4-bit Floating Point Training in Transformer Engine for AM
 Based on: "Pretraining Large Language Models with NVFP4" (arXiv:2509.25149)
 
 
-### Motivation -- Why FP4?
+## Motivation: Why FP4?
 
 Training frontier LLMs today requires tens to hundreds of yottaflops of compute,
 representing a massive investment of time, energy, and hardware.
@@ -17,19 +17,17 @@ representing a massive investment of time, energy, and hardware.
 8-bit floating point (FP8) training is now widely adopted (DeepSeek-V3, Nemotron-H),
 but transitioning to 4-bit floating point (FP4) could unlock further gains:
 
-- 2-3x higher math throughput compared to FP8 on Blackwell Tensor Cores
-- Approximately 50% memory reduction for operands compared to FP8
-- Potential for significant end-to-end training speedups when GEMMs dominate
+- ~2x higher math throughput compared to FP8
+- ~50% memory reduction for operands compared to FP8
 
 The challenge: quantization at 4-bit precision poses serious risks to training
-stability, convergence, and downstream task accuracy -- especially for large models
-trained on long token horizons.
+stability and convergence.
 
 This presentation covers the NVFP4 format, the training methodology that makes
 it work, and how we implemented it on ROCm without native hardware support.
 
 
-### Microscaling Formats Overview
+## Microscaling Formats Overview
 
 Microscaling (MX) formats address the limited dynamic range of narrow
 floating-point types by grouping data elements into blocks that share a common
@@ -44,16 +42,16 @@ scale factor.
 | Standard         | OCP (open)                 | NVIDIA (proprietary)       |
 | HW support       | Blackwell, gfx950 (AMD)    | Blackwell only             |
 
-Key difference: NVFP4 uses smaller blocks (16 vs 32) and more precise scale
-factors (E4M3 vs UE8M0), giving it better numerical properties at the cost of
-being a proprietary format with no AMD hardware support.
+Key differences: NVFP4 uses smaller blocks (16 vs 32), more precise scale
+factors (E4M3 vs UE8M0), and a two-level scaling scheme (per-block E4M3 +
+per-tensor FP32), giving it better numerical properties.
 
 
-### FP4 (E2M1) Value Enumeration
+## FP4 (E2M1) Value Enumeration
 
 FP4 (E2M1) has 1 sign bit, 2 exponent bits, and 1 mantissa bit. This is the
-first floating-point size where listing all possible values is practical --
-there are only 16 (including +/-0):
+first floating-point size where listing all possible values is practical (
+there are only 16, including +/-0):
 
 ```
 Positive:  +0.0   +0.5   +1.0   +1.5   +2.0   +3.0   +4.0   +6.0
@@ -61,8 +59,8 @@ Negative:  -0.0   -0.5   -1.0   -1.5   -2.0   -3.0   -4.0   -6.0
 ```
 
 Bit layout examples:
-- 0 00 0 = +0.0  (subnormal)
-- 0 00 1 = +0.5  (subnormal)
+- 0 00 0 = +0.0
+- 0 00 1 = +0.5
 - 0 01 0 = +1.0
 - 0 01 1 = +1.5
 - 0 10 0 = +2.0
@@ -71,18 +69,17 @@ Bit layout examples:
 - 0 11 1 = +6.0  (max representable)
 
 With only 16 values, lookup-table-based dequantization is natural: store all 16
-decoded BF16 values in a table and index by the 4-bit nibble. FP8 (256 values)
-and larger formats are too big for this approach.
+decoded BF16 values in a table and index by the 4-bit nibble.
 
 
-### NVFP4 Format -- Two-Level Scaling
+## NVFP4 Format: Two-Level Scaling
 
 NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 range:
 
 **Level 1: Global (per-tensor) FP32 scale**
-- Computed from the tensor's absolute maximum: $s_{enc} = \frac{6 \times 448}{\text{amax}_x}$
-  - $6$ = max representable in E2M1
-  - $448$ = max representable in E4M3
+- Computed from the tensor's absolute maximum: $s_{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax}_x}$
+  - $6$ = max representable in E2M1 (fp4_max)
+  - $\text{fp8\_max}$ = max representable in E4M3 (448 for OCP, 240 for FNUZ)
 - Remaps the entire tensor so that block scale factors fit in E4M3 range
 - Stored as FP32; applied after GEMM to decode back to original range
 
@@ -99,7 +96,7 @@ at near-FP8 precision, while the remaining values are stored in FP4.
 (gray), block amax elements (green), and E4M3 scale factors (yellow)]
 
 
-### NVFP4 vs MXFP4 -- Scale Factor Precision
+## NVFP4 vs MXFP4: Scale Factor Precision
 
 **MXFP4 scale factors (UE8M0) are powers of two only:**
 - The block amax often falls between two powers of two
@@ -121,7 +118,7 @@ Result: NVFP4 gives consistently better quantization fidelity and training
 convergence than MXFP4.
 
 
-### NVFP4 Quantization Procedure
+## NVFP4 Quantization Procedure
 
 Given a high-precision tensor x, quantization to NVFP4 proceeds as follows:
 
@@ -133,7 +130,7 @@ Single pass over entire tensor.
 
 **Step 2: Global encode scale**
 
-$$s_{enc} = \frac{6 \times 448}{\text{amax}_x}$$
+$$s_{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax}_x}$$
 
 This remaps all values into the representable range of FP4 $\times$ FP8.
 
@@ -160,7 +157,7 @@ compute amax, once to scale and quantize. Delayed scaling (using previous
 iteration's amax) avoids this overhead.
 
 
-### Training Methodology Overview
+## Training Methodology Overview
 
 The NVFP4 paper identifies four techniques that are each essential for stable
 training of the 12B model on 10T tokens. Removing any single component degrades
@@ -183,7 +180,7 @@ convergence:
 difference when removing each technique from the 12B/10T training]
 
 
-### Mixed Precision Strategy
+## Mixed Precision Strategy
 
 Each linear layer involves three GEMMs:
 - **Fprop**: $y = Wx$ (forward pass)
@@ -209,7 +206,7 @@ Most linear layers run all three GEMMs in FP4. However:
 layer showing Fprop/Dgrad/Wgrad with FP4 inputs and BF16/FP32 outputs]
 
 
-### Random Hadamard Transform (RHT)
+## Random Hadamard Transform (RHT)
 
 **Problem:** Outliers in tensors can have a disproportionate impact on FP4 formats.
 A single large value in a block of 16 forces the scale factor high, pushing
@@ -234,7 +231,7 @@ approximately Gaussian distribution, making them easier to represent in FP4.
 Fig. 12 -- effect of varying Hadamard matrix size]
 
 
-### 2D Block Scaling for Weights
+## 2D Block Scaling for Weights
 
 **The problem: chain rule violation**
 
@@ -261,7 +258,7 @@ Hadamard transforms are NOT applied to weights -- they operate along the
 dot-product dimension and would introduce the same inconsistency.
 
 
-### Stochastic Rounding
+## Stochastic Rounding
 
 **The problem: quantization bias in gradients**
 
@@ -289,7 +286,7 @@ Blackwell GPUs have native hardware support for stochastic rounding in FP4
 conversion instructions.
 
 
-### Training Results -- 12B Model on 10T Tokens
+## Training Results: 12B Model on 10T Tokens
 
 The paper validates NVFP4 by training a 12B-parameter hybrid Mamba-Transformer
 (Nemotron-H architecture) on 10 trillion tokens.
@@ -320,7 +317,7 @@ due to evaluation noise.
 and Fig. 3 -- task accuracy comparison throughout training]
 
 
-### NVFP4 vs MXFP4 Training Comparison
+## NVFP4 vs MXFP4 Training Comparison
 
 Side-by-side comparison using an 8B hybrid Mamba-Transformer on 1T tokens,
 with BF16 as the baseline.
@@ -345,7 +342,7 @@ with BF16 as the baseline.
 NVFP4/MXFP4, and Fig. 6b -- final validation loss vs number of tokens]
 
 
-### Switching to Higher Precision
+## Switching to Higher Precision
 
 For applications where minimizing the loss gap is critical, switching from
 NVFP4 to higher precision during the final training phase can close the gap.
@@ -370,7 +367,7 @@ small tail in higher precision to match FP8 quality.
 precision switching points and their effect on the final loss]
 
 
-### Why AMD HW Supports MXFP4 but Not NVFP4
+## Why AMD HW Supports MXFP4 but Not NVFP4
 
 **MXFP4 is an open standard (OCP Microscaling Formats v1.0):**
 - Defined by the Open Compute Project with broad industry participation
@@ -391,7 +388,7 @@ precision switching points and their effect on the final loss]
 - Trade-off: native HW speed (MXFP4) vs better numerics (NVFP4, emulated)
 
 
-### E4M3 on AMD -- The FNUZ Wrinkle
+## E4M3 on AMD: The FNUZ Issue
 
 NVFP4 block scales are stored in E4M3 format. But AMD and NVIDIA implement
 different variants of E4M3, and this directly affects the NVFP4 scaling math.
@@ -433,7 +430,7 @@ The paper defines: $s_{enc} = \frac{6 \times 448}{\text{amax}_x}$
 **gfx950 uses FNUZ; gfx1250 uses OCP E4M3 (same as NVIDIA).**
 
 
-### NVFP4 GEMM on ROCm -- Approach
+## NVFP4 GEMM on ROCm: Approach
 
 Since AMD has no native NVFP4 Tensor Core support, we implement NVFP4 GEMMs
 as a two-step process:
@@ -458,7 +455,7 @@ of NVFP4's format (smaller blocks, precise scales). The dequant kernel adds
 overhead but is memory-bound and relatively fast.
 
 
-### Dequant Precision -- Why Not FP8?
+## Dequant Precision: Why Not FP8?
 
 A natural question: can we dequant NVFP4 to FP8 instead of BF16, and use a
 faster FP8 GEMM? The answer depends on the scale format.
@@ -486,7 +483,7 @@ Larger exponent range is irrelevant since overflow was already solved by scaling
 element) or FP16 (10 mantissa bits). FP8 is fundamentally too lossy.
 
 
-### Workspace Management on ROCm
+## Workspace Management on ROCm
 
 The NVFP4 GEMM path on ROCm requires careful workspace management to avoid
 extra memory allocations.
@@ -514,7 +511,7 @@ The total workspace size is the max of hipBLASLt's internal need and our
 dequant buffer requirements.
 
 
-### RHT Implementation on ROCm
+## RHT Implementation on ROCm
 
 Random Hadamard Transforms are applied to Wgrad inputs before NVFP4 quantization,
 consistent with the paper's methodology.
@@ -543,7 +540,7 @@ consistent with the paper's methodology.
 - Weights are NOT transformed (would break 2D scaling consistency)
 
 
-### Recipe and Scaling Mode
+## Recipe and Scaling Mode
 
 NVFP4 training integrates with Transformer Engine's existing recipe infrastructure
 for quantized training.
@@ -552,7 +549,7 @@ for quantized training.
 - The global per-tensor amax is computed from the PREVIOUS iteration's tensor
 - Avoids an extra memory pass to compute amax before quantization
 - The amax history is maintained and updated each iteration
-- Scale factor: $s_{enc} = \frac{6 \times 448}{\text{amax\_history}}$
+- Scale factor: $s_{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax\_history}}$
 - Matches the approach used for FP8 delayed scaling in Transformer Engine
 
 **NVFP scaling mode:**
@@ -572,7 +569,7 @@ for quantized training.
 - 2D vs 1D scaling per tensor type (2D for weights, 1D for activations/gradients)
 
 
-### Ablation Summary
+## Ablation Summary
 
 The paper's ablation studies (Fig. 4, Appendix E) confirm that each technique
 is essential for the 12B model at 10T tokens. Results from removing one
@@ -606,7 +603,7 @@ at 12B / 10T tokens.
 and Fig. 9 -- layer sensitivity analysis]
 
 
-### Key Takeaways
+## Key Takeaways
 
 1. **NVFP4 enables stable 4-bit pretraining at scale**
    - 12B-parameter model on 10 trillion tokens -- first public demonstration
@@ -631,7 +628,7 @@ and Fig. 9 -- layer sensitivity analysis]
    - LUT-based dequant kernel + alpha device vector for amax correction
 
 
-### Current Status and Future Work
+## Current Status and Future Work
 
 **Current ROCm status:**
 - NVFP4 quantization, dequantization, and GEMM path implemented in
@@ -658,7 +655,7 @@ and Fig. 9 -- layer sensitivity analysis]
 - Performance benchmarking vs FP8 and BF16 baselines
 
 
-### References
+## References
 
 **Primary:**
 - "Pretraining Large Language Models with NVFP4" -- arXiv:2509.25149 (2025)
