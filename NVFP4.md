@@ -16,10 +16,7 @@ Main PRs:
 
 ## Motivation: Why FP4?
 
-Training frontier LLMs today requires tens to hundreds of yottaflops of compute,
-representing a massive investment of time, energy, and hardware.
-
-8-bit floating point (FP8) training is now widely adopted (DeepSeek-V3, Nemotron-H),
+8-bit floating point (FP8) training is now widely adopted,
 but transitioning to 4-bit floating point (FP4) could unlock further gains:
 
 - ~2x higher math throughput compared to FP8
@@ -32,7 +29,7 @@ This presentation covers the NVFP4 format, the training methodology that makes
 it work, and how we implemented it on ROCm without native hardware support.
 
 
-## Microscaling Formats Overview
+## FP4 Microscaling Formats Overview
 
 Microscaling (MX) formats address the limited dynamic range of narrow
 floating-point types by grouping data elements into blocks that share a common
@@ -73,8 +70,7 @@ Bit layout examples:
 - 0 11 0 = +4.0
 - 0 11 1 = +6.0  (max representable)
 
-With only 16 values, lookup-table-based dequantization is natural: store all 16
-decoded BF16 values in a table and index by the 4-bit nibble.
+With only 16 values, lookup-table-based dequantization isstraightforward.
 
 
 ## NVFP4 Format: Two-Level Scaling
@@ -82,7 +78,7 @@ decoded BF16 values in a table and index by the 4-bit nibble.
 NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 range:
 
 **Level 1: Global (per-tensor) FP32 scale**
-- Computed from the tensor's absolute maximum: $s_{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax}_x}$
+- Computed from the tensor's absolute maximum: $s\_{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax}_x}$
   - $6$ = max representable in E2M1 (fp4_max)
   - $\text{fp8\_max}$ = max representable in E4M3 (448 for OCP, 240 for FNUZ)
 - Remaps the entire tensor so that block scale factors fit in E4M3 range
@@ -90,7 +86,7 @@ NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 rang
 
 **Level 2: Local (per-block) E4M3 scale**
 - One E4M3 scale factor per block of 16 contiguous elements
-- $s_{dec,b} = \frac{\text{amax}_b}{6}$ (maps block's largest value to FP4 max)
+- $s\_{dec,b} = \frac{\text{amax}_b}{6}$ (maps block's largest value to FP4 max)
 - Quantized to E4M3 after multiplying by global encode scale
 - Read by Tensor Cores to descale partial dot-products
 
