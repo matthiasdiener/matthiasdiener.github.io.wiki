@@ -138,7 +138,7 @@ This remaps all values into the representable range of FP4 $\times$ FP8.
 
 $${amax}_b = \max_{i \in b}(|x_i|)$$
 $$s_{dec,b} = \frac{{amax}_b}{6}$$
-$$s_{dec,b,e4m3} = {round\_{to}\_{e4m3}}(s_{dec,b} \cdot s_{enc})$$
+$$s_{dec,b,e4m3} = {round\_{to\_e4m3}}(s_{dec,b} \cdot s_{enc})$$
 $$s_{enc,b} = \frac{1}{{float32}(s_{dec,b,e4m3}) \cdot s_{dec}}$$
 
 **Step 4: Quantize elements**
@@ -159,7 +159,7 @@ iteration's amax) avoids this overhead.
 
 ## Training Methodology Overview
 
-The NVFP4 paper identifies four techniques that are each essential for stable
+The NVFP4 paper identifies techniques that are each essential for stable
 training of the 12B model on 10T tokens. Removing any single component degrades
 convergence:
 
@@ -173,8 +173,8 @@ convergence:
    eliminate quantization bias; use round-to-nearest-even for weights
    and activations
 
-[IMAGE: Reproduce paper Fig. 4 -- ablation chart showing relative loss
-difference when removing each technique from the 12B/10T training]
+<!-- [IMAGE: Reproduce paper Fig. 4 -- ablation chart showing relative loss
+difference when removing each technique from the 12B/10T training] -->
 
 
 ## Mixed Precision Strategy
