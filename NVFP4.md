@@ -93,8 +93,7 @@ NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 rang
 This two-level approach encodes at least 6.25% of values (the block amax values)
 at near-FP8 precision, while the remaining values are stored in FP4.
 
-[IMAGE: Reproduce paper Fig. 1 -- 16x32 matrix diagram showing FP4 data blocks
-(gray), block amax elements (green), and E4M3 scale factors (yellow)]
+<img width="685" height="545" alt="image" src="https://github.com/user-attachments/assets/c05c8e29-e2ad-48ae-ade5-80f7a97f8198" />
 
 
 ## NVFP4 vs MXFP4: Scale Factor Precision
@@ -200,8 +199,7 @@ Most linear layers run all three GEMMs in FP4. However:
 - Optimizer states and master weights (FP32)
 - Tensor parallel reductions (BF16)
 
-[IMAGE: Reproduce paper Fig. 5 -- compute flow diagram for an NVFP4 linear
-layer showing Fprop/Dgrad/Wgrad with FP4 inputs and BF16/FP32 outputs]
+<img width="1148" height="605" alt="image" src="https://github.com/user-attachments/assets/07177e0b-5ec0-46de-9130-3f4da9394158" />
 
 
 ## Random Hadamard Transform (RHT)
