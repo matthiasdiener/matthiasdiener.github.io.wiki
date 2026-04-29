@@ -78,7 +78,7 @@ With only 16 values, lookup-table-based dequantization isstraightforward.
 NVFP4 uses a two-level scaling scheme to fit high-precision values into FP4 range:
 
 **Level 1: Global (per-tensor) FP32 scale**
-- Computed from the tensor's absolute maximum: $s{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax}_x}$
+- Computed from the tensor's absolute maximum: $s\_{enc} = \frac{6 \times \text{fp8\_max}}{\text{amax}\_x}$
   - $6$ = max representable in E2M1 (fp4_max)
   - $\text{fp8\_max}$ = max representable in E4M3 (448 for OCP, 240 for FNUZ)
 - Remaps the entire tensor so that block scale factors fit in E4M3 range
