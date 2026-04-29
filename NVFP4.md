@@ -7,6 +7,11 @@ Implementing NVIDIA's 4-bit Floating Point Training in Transformer Engine for AM
 
 Based on: "Pretraining Large Language Models with NVFP4" https://arxiv.org/abs/2509.25149
 
+Main PRs:
+- https://github.com/ROCm/TransformerEngine/pull/472 (NVFP4 cast/transpose)
+- https://github.com/ROCm/TransformerEngine/pull/505 (Aristotle's NVFP4 dequant)
+- https://github.com/ROCm/TransformerEngine/pull/509 (Random Hadamard Transform)
+- https://github.com/ROCm/TransformerEngine/pull/518 (NVFP4 recipe+GEMM)
 
 ## Motivation: Why FP4?
 
