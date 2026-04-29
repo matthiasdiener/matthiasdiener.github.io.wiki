@@ -385,8 +385,7 @@ with BF16 as the baseline.
   FP4 samples and losing dynamic range
 - Two-level scaling: FP32 per-tensor scale retains range that E4M3 cannot cover
 
-[IMAGE: Reproduce paper Fig. 6a -- relative loss difference between BF16 and
-NVFP4/MXFP4, and Fig. 6b -- final validation loss vs number of tokens]
+<img width="661" height="400" alt="image" src="https://github.com/user-attachments/assets/262b5526-e7e5-48b9-87ac-370b0f053d72" />
 
 
 ## Switching to Higher Precision
