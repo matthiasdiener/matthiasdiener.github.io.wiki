@@ -43,6 +43,11 @@ sequence = [token_0, token_1, token_2, ..., token_{S-1}]
 The sequence length is usually written as `S`. If `S = 2048`, each training example
 contains 2048 token positions.
 
+A token position is the index of a token inside the sequence. Position `0` is the
+first token, position `1` is the next token, and so on up to position `S-1`. Attention
+usually asks, for every query position `i`, which key/value positions `j` should be
+read from.
+
 A batch is a group of sequences processed in one training step. Batch size is usually
 written as `B`.
 
@@ -70,6 +75,21 @@ H = hidden/vector dimension
 
 One entry `X[b, s, :]` is the current activation vector for token position `s` in
 batch element `b`.
+
+Attention also splits the hidden vector into heads. A head is one independent
+attention subspace. If the model has `N_h` heads, each head usually works on a smaller
+vector of length `D`, where `H = N_h * D`.
+
+```text
+X before attention heads: [B, S, H]
+Q/K/V after head split:   [B, N_h, S, D]
+
+N_h = number of attention heads
+D   = dimension per head
+```
+
+So an entry like `Q[b, h, s, :]` means: batch element `b`, attention head `h`, token
+position `s`, and all `D` channels for that head.
 
 Example:
 
