@@ -28,6 +28,247 @@ Main implementations and references:
 - [https://github.com/ROCm/aotriton](https://github.com/ROCm/aotriton)
 - [https://github.com/triton-lang/triton](https://github.com/triton-lang/triton)
 
+## First Concepts: Tokens, Batches, Sequences, and Activations
+
+Before attention, text has already been converted into token IDs and then into vectors.
+A token is a discrete item from the model vocabulary. It may correspond to a word,
+part of a word, punctuation, whitespace, or a special marker such as beginning-of-text.
+
+A sequence is an ordered list of tokens processed together:
+
+```text
+sequence = [token_0, token_1, token_2, ..., token_{S-1}]
+```
+
+The sequence length is usually written as `S`. If `S = 2048`, each training example
+contains 2048 token positions.
+
+A batch is a group of sequences processed in one training step. Batch size is usually
+written as `B`.
+
+```text
+B = number of sequences in the batch
+S = number of token positions in each sequence
+```
+
+For example, `B = 4` and `S = 2048` means the model processes:
+
+```text
+4 sequences * 2048 tokens/sequence = 8192 token positions
+```
+
+At each layer, every token position is represented by a vector of length `H`, called
+the hidden size. The collection of these vectors is the activation tensor.
+
+```text
+X: [B, S, H]
+
+B = batch dimension
+S = sequence/time dimension
+H = hidden/vector dimension
+```
+
+One entry `X[b, s, :]` is the current activation vector for token position `s` in
+batch element `b`.
+
+Example:
+
+```text
+B = 2
+S = 4
+H = 8
+
+X has shape [2, 4, 8]
+
+X[0, 0, :] = 8 numbers for token 0 of sequence 0
+X[0, 1, :] = 8 numbers for token 1 of sequence 0
+X[1, 3, :] = 8 numbers for token 3 of sequence 1
+```
+
+The word activation simply means an intermediate value produced by the model during
+the forward pass. Activations are saved or recomputed during training so gradients can
+be calculated in the backward pass.
+
+## First Concepts: Projections
+
+A projection is a learned linear transformation. In GEMM terms, it is just a matrix
+multiplication between an activation matrix and a learned weight matrix.
+
+If we temporarily flatten batch and sequence together:
+
+```text
+X_flat: [B*S, H]
+W:      [H, H_out]
+Y:      [B*S, H_out]
+
+Y = X_flat @ W
+```
+
+Then `Y` can be reshaped back to `[B, S, H_out]`.
+
+Attention uses projections to make three different views of the same input activation:
+
+<p><strong>Q</strong> = X &times; W<sub>Q</sub></p>
+<p><strong>K</strong> = X &times; W<sub>K</sub></p>
+<p><strong>V</strong> = X &times; W<sub>V</sub></p>
+
+In ASCII notation, the same equations are:
+
+```text
+Q = X @ W_Q
+K = X @ W_K
+V = X @ W_V
+```
+
+The `@` symbol means matrix multiplication. The matrices `W_Q`, `W_K`, and `W_V` are
+learned during training, just like other neural-network weights.
+
+Why three projections? The model benefits from separating three roles:
+
+- `Q` asks a matching question for each token position
+- `K` describes what each token position can be matched against
+- `V` contains the information that will be mixed into the output
+
+This separation lets the model learn one representation for matching and another
+representation for content retrieval.
+
+## First Concepts: Queries, Keys, Values, and Scores
+
+For each token, attention creates:
+
+- Query vector `q`: what this token is looking for
+- Key vector `k`: what this token offers as a match target
+- Value vector `v`: what this token contributes if it is attended to
+
+The score between one query and one key is a dot product:
+
+<p><strong>score</strong>(i, j) = q<sub>i</sub> &middot; k<sub>j</sub></p>
+
+Where:
+
+- `i` is the query token position
+- `j` is the key token position
+- A larger score means token `i` considers token `j` more relevant
+
+For all query positions and all key positions, the scores are computed by a GEMM:
+
+<p><strong>scores</strong> = Q &times; K<sup>T</sup></p>
+
+ASCII notation:
+
+```text
+scores = Q @ K.T
+```
+
+For one head with `S` tokens and head dimension `D`:
+
+```text
+Q:      [S, D]
+K:      [S, D]
+K.T:    [D, S]
+scores: [S, S]
+```
+
+Each row of the score matrix answers one question:
+
+```text
+scores[i, :] = how much token i wants to attend to every token j
+```
+
+Scores are also called attention logits. Logit means "the number before softmax".
+Scores are not probabilities yet. They can be negative, positive, large, small, or
+masked out.
+
+## First Concepts: Softmax
+
+Softmax converts a row of scores into a row of probabilities.
+
+For one row:
+
+```text
+scores = [2.0, 1.0, -1.0]
+```
+
+Softmax produces nonnegative values that sum to 1:
+
+```text
+softmax(scores) ~= [0.705, 0.259, 0.035]
+```
+
+The largest score gets the largest probability, but the other positions can still
+receive some attention.
+
+Formula:
+
+$$
+\mathrm{softmax}(x_i) = \frac{\exp(x_i)}{\sum_j \exp(x_j)}
+$$
+
+In attention, softmax is applied row by row:
+
+<p><strong>P</strong> = softmax(scores)</p>
+
+```text
+P[i, j] = probability that query token i attends to key/value token j
+```
+
+After softmax, each row of `P` sums to 1. The final attention output is a weighted
+sum of value vectors:
+
+<p><strong>O</strong> = P &times; V</p>
+
+ASCII notation:
+
+```text
+O = P @ V
+```
+
+So attention can be read as:
+
+```text
+1. Make Q, K, V from X using learned projection GEMMs.
+2. Compare Q to K to get scores.
+3. Use softmax to turn scores into probabilities.
+4. Use those probabilities to average/mix V.
+```
+
+## First Concepts: Heads
+
+A head is one independent attention subspace. Instead of doing one attention operation
+over the full hidden size `H`, the model splits the hidden dimension into multiple
+smaller chunks.
+
+```text
+H = N_h * D
+
+N_h = number of attention heads
+D   = dimension per head
+```
+
+Example:
+
+```text
+H = 4096
+N_h = 32
+D = 128
+
+4096 = 32 * 128
+```
+
+Each head gets its own `Q`, `K`, and `V` vectors of length `D`. The heads run attention
+in parallel, then their outputs are concatenated back into a vector of length `H`.
+
+Why heads help:
+
+- Different heads can learn different relationship patterns
+- One head may track local syntax, another may track long-range references, another
+   may track formatting or delimiter structure
+- Smaller per-head dot products are easier to scale and optimize
+- Heads map naturally to GPU parallelism
+
+The output projection after attention mixes information across heads, so the heads do
+not remain isolated forever.
+
 ## Motivation: Why Attention Is Expensive
 
 A Transformer block contains several compute-heavy pieces:
@@ -83,23 +324,38 @@ X: [B, S, H]
 
 It applies learned projection matrices:
 
+<p><strong>Q</strong> = X &times; W<sub>Q</sub></p>
+<p><strong>K</strong> = X &times; W<sub>K</sub></p>
+<p><strong>V</strong> = X &times; W<sub>V</sub></p>
+
+ASCII fallback:
+
 ```text
-Q = X W_Q
-K = X W_K
-V = X W_V
+Q = X @ W_Q
+K = X @ W_K
+V = X @ W_V
 ```
 
 Then per attention head:
 
+<p><strong>P</strong> = softmax((Q &times; K<sup>T</sup>) / sqrt(D) + mask)</p>
+<p><strong>O</strong> = P &times; V</p>
+
+ASCII fallback:
+
 ```text
-P = softmax((Q K^T) / sqrt(D) + mask)
-O = P V
+P = softmax((Q @ K.T) / sqrt(D) + mask)
+O = P @ V
 ```
 
 Finally all heads are concatenated and projected:
 
+<p><strong>Y</strong> = concat(O<sub>0</sub>, O<sub>1</sub>, ..., O<sub>N_h-1</sub>) &times; W<sub>O</sub></p>
+
+ASCII fallback:
+
 ```text
-Y = concat(O_0, O_1, ..., O_{N_h-1}) W_O
+Y = concat(O_0, O_1, ..., O_{N_h-1}) @ W_O
 ```
 
 Diagram:
